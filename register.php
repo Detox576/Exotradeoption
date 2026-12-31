@@ -1,12 +1,12 @@
 <?php
-// auth.php — Full single-file Exotradeoption Auth (DB + Register + Login + Forgot + HTML)
+// auth.php — Full single-file Exotradeoption Auth (defaultdb + users table + Register + Login + Forgot + HTML)
 
 session_start();
 
 // 1. Database connection (Aiven MySQL + SSL)
 $dbHost = getenv('DB_HOST') ?: 'bitrex-dennyfx314-b857.i.aivencloud.com';
 $dbPort = getenv('DB_PORT') ?: '27964';
-$dbName = getenv('DB_NAME') ?: 'exotradeoption';
+$dbName = getenv('DB_NAME') ?: 'defaultdb';
 $dbUser = getenv('DB_USER') ?: 'avnadmin';
 $dbPass = getenv('DB_PASS') ?: '';
 $dbCa   = getenv('DB_SSL_CA') ?: __DIR__ . '/api/certs/aiven-ca.pem';
@@ -31,7 +31,8 @@ function getPdo(string $host, string $port, string $db, string $user, string $pa
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action'])) {
     header('Content-Type: application/json; charset=utf-8');
     $action = $_GET['action'];
-    $data = json_decode(file_get_contents('php://input'), true);
+    $rawBody = file_get_contents('php://input');
+    $data = json_decode($rawBody ?: '', true);
 
     if (!is_array($data)) {
         http_response_code(400);
@@ -42,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action'])) {
     try {
         $pdo = getPdo($dbHost, $dbPort, $dbName, $dbUser, $dbPass, $dbCa);
 
-        // Ensure users table exists with your exact schema
+        // Ensure users table exists in defaultdb with your exact schema
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS users (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -173,10 +174,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action'])) {
         http_response_code(400);
         echo json_encode(['ok' => false, 'message' => 'Unknown action.']);
         exit;
+    } catch (PDOException $e) {
+        error_log('Auth DB error: ' . $e->getMessage());
+        http_response_code(500);
+        echo json_encode(['ok' => false, 'message' => 'Database connection failed. Check DB env vars and SSL CA.']);
+        exit;
     } catch (Throwable $e) {
         error_log('Auth error: ' . $e->getMessage());
         http_response_code(500);
-        echo json_encode(['ok' => false, 'message' => 'Database/server error.']);
+        echo json_encode(['ok' => false, 'message' => 'Server error occurred.']);
         exit;
     }
 }
@@ -500,10 +506,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action'])) {
             const res = await fetch(`auth.php?action=${encodeURIComponent(action)}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
                 body: JSON.stringify(payload)
             });
-            const data = await res.json();
-            return { ok: res.ok && data.ok, data };
+            const raw = await res.text();
+            let data;
+            try {
+                data = JSON.parse(raw);
+            } catch {
+                throw new Error(`HTTP ${res.status}: ${raw.slice(0, 140) || 'Invalid server response'}`);
+            }
+            return { ok: res.ok && Boolean(data.ok), data };
         }
         async function handleRegister(e) {
             e.preventDefault();
@@ -529,7 +542,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action'])) {
                 btn.innerHTML = '<i class="fa-solid fa-check"></i><span>Account Created</span>';
                 btn.className = 'w-full bg-emerald-600 text-white font-bold py-3.5 rounded-2xl text-sm shadow-lg flex items-center justify-center gap-2';
                 setTimeout(() => { window.location.href = data.redirect || 'dashboard.php'; }, 900);
-            } catch { showToast('Network error. Please try again.', 'error'); btn.disabled = false; btn.innerHTML = orig; }
+            } catch (err) {
+                showToast(err.message || 'Network error. Please try again.', 'error');
+                btn.disabled = false; btn.innerHTML = orig;
+            }
         }
         async function handleLogin(e) {
             e.preventDefault();
@@ -543,7 +559,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action'])) {
                 if (!ok) { showToast(data.message || 'Sign in failed', 'error'); btn.disabled = false; btn.textContent = orig; return; }
                 showToast(data.message, 'success');
                 setTimeout(() => { window.location.href = data.redirect || 'dashboard.php'; }, 800);
-            } catch { showToast('Network error. Please try again.', 'error'); btn.disabled = false; btn.textContent = orig; }
+            } catch (err) {
+                showToast(err.message || 'Network error. Please try again.', 'error');
+                btn.disabled = false; btn.textContent = orig;
+            }
         }
         async function handleForgot(e) {
             e.preventDefault();
@@ -553,8 +572,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action'])) {
                 const email = document.getElementById('forgot-email').value.trim();
                 const { ok, data } = await postAuth('forgot', { email });
                 showToast(data.message || `Password reset link sent to ${email}`, ok ? 'success' : 'error');
-            } catch { showToast('Network error. Please try again.', 'error'); }
-            finally { btn.disabled = false; btn.textContent = orig; }
+            } catch (err) {
+                showToast(err.message || 'Network error. Please try again.', 'error');
+            } finally { btn.disabled = false; btn.textContent = orig; }
         }
         renderCountryList(COUNTRIES);
     </script>
