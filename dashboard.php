@@ -1,35 +1,9 @@
 <?php
-session_start();
-
-if (isset($_GET['logout'])) {
-    $_SESSION = [];
-    if (ini_get('session.use_cookies')) {
-        $params = session_get_cookie_params();
-        setcookie(
-            session_name(),
-            '',
-            time() - 42000,
-            $params['path'],
-            $params['domain'],
-            $params['secure'],
-            $params['httponly']
-        );
-    }
-    session_destroy();
-    header('Location: auth.php');
-    exit;
-}
-
-if (empty($_SESSION['user_id'])) {
-    header('Location: auth.php');
-    exit;
-}
-
 $sessionUser = [
-    'id'        => (int) $_SESSION['user_id'],
-    'full_name' => (string) ($_SESSION['full_name'] ?? 'Trader'),
-    'username'  => (string) ($_SESSION['username'] ?? 'trader'),
-    'currency'  => (string) ($_SESSION['currency'] ?? 'KES'),
+    'id'        => 0,
+    'full_name' => 'Guest Trader',
+    'username'  => 'guest',
+    'currency'  => 'KES',
 ];
 
 function e(string $value): string {
@@ -174,13 +148,10 @@ function e(string $value): string {
                         </div>
                         <i id="check-real" class="fa-solid fa-circle-check text-ex-violet text-sm hidden"></i>
                     </button>
-                    <div class="border-t border-ex-border mt-2 pt-2 space-y-1">
+                    <div class="border-t border-ex-border mt-2 pt-2">
                         <button onclick="refillDemo()" class="w-full text-center text-xs font-semibold text-ex-lavender hover:text-white py-1">
                             <i class="fa-solid fa-rotate-right mr-1"></i> Reset Demo Funds
                         </button>
-                        <a href="dashboard.php?logout=1" class="block w-full text-center text-xs font-semibold text-rose-400 hover:text-rose-300 py-1">
-                            <i class="fa-solid fa-right-from-bracket mr-1"></i> Sign Out (@<?php echo e($sessionUser['username']); ?>)
-                        </a>
                     </div>
                 </div>
             </div>
@@ -189,14 +160,11 @@ function e(string $value): string {
         <div class="flex items-center gap-2">
             <div class="hidden sm:flex flex-col text-right mr-1 leading-tight">
                 <span class="text-xs font-bold text-white"><?php echo e($sessionUser['full_name']); ?></span>
-                <span class="text-[10px] text-ex-lavender">@<?php echo e($sessionUser['username']); ?></span>
+                <span class="text-[10px] text-ex-lavender">No Login Required</span>
             </div>
             <button onclick="openDepositModal()" class="ex-gradient-btn text-white text-sm font-bold px-3.5 py-2 rounded-xl ex-glow-sm active:scale-95 transition">
                 Deposit
             </button>
-            <a href="dashboard.php?logout=1" title="Sign Out" class="relative w-9 h-9 rounded-full bg-ex-card border border-ex-violet/50 flex items-center justify-center hover:border-ex-lavender transition text-ex-lavender">
-                <i class="fa-solid fa-right-from-bracket text-xs"></i>
-            </a>
         </div>
     </header>
 
