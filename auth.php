@@ -9,7 +9,21 @@ $dbPort = getenv('DB_PORT') ?: '27964';
 $dbName = getenv('DB_NAME') ?: 'defaultdb';
 $dbUser = getenv('DB_USER') ?: 'avnadmin';
 $dbPass = getenv('DB_PASS') ?: '';
-$dbCa   = getenv('DB_SSL_CA') ?: __DIR__ . '/api/certs/aiven-ca.pem';
+$dbCa   = getenv('DB_SSL_CA') ?: '/etc/secrets/aiven-ca.pem';
+
+function resolveSslCaPath(string $ca): ?string {
+    $candidates = [
+        $ca,
+        '/etc/secrets/aiven-ca.pem',
+        __DIR__ . '/api/certs/aiven-ca.pem',
+    ];
+    foreach ($candidates as $candidate) {
+        if ($candidate !== '' && is_file($candidate) && is_readable($candidate)) {
+            return $candidate;
+        }
+    }
+    return null;
+}
 
 function getPdo(string $host, string $port, string $db, string $user, string $pass, string $ca): PDO {
     $dsn = "mysql:host={$host};port={$port};dbname={$db};charset=utf8mb4";
@@ -17,13 +31,20 @@ function getPdo(string $host, string $port, string $db, string $user, string $pa
         PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES   => false,
+        PDO::ATTR_TIMEOUT            => 10,
     ];
-    if (is_file($ca)) {
-        $options[PDO::MYSQL_ATTR_SSL_CA] = $ca;
+
+    $resolvedCa = resolveSslCaPath($ca);
+    if ($resolvedCa !== null) {
+        $options[PDO::MYSQL_ATTR_SSL_CA] = $resolvedCa;
         if (defined('PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT')) {
-            $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = true;
+            $verify = filter_var(getenv('DB_SSL_VERIFY') ?: 'true', FILTER_VALIDATE_BOOLEAN);
+            $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = $verify;
         }
+    } else {
+        error_log("Auth SSL warning: CA file not readable from '{$ca}' or fallbacks.");
     }
+
     return new PDO($dsn, $user, $pass, $options);
 }
 
@@ -174,9 +195,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action'])) {
         echo json_encode(['ok' => false, 'message' => 'Unknown action.']);
         exit;
     } catch (PDOException $e) {
-        error_log('Auth DB error: ' . $e->getMessage());
+        $code = (int) $e->getCode();
+        error_log('Auth DB error [' . $code . ']: ' . $e->getMessage());
         http_response_code(500);
-        echo json_encode(['ok' => false, 'message' => 'Database connection failed. Check DB env vars and SSL CA.']);
+        $debug = filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOLEAN);
+        echo json_encode([
+            'ok'      => false,
+            'message' => $debug
+                ? 'DB error [' . $code . ']: ' . $e->getMessage()
+                : 'Database connection failed. Check DB env vars and SSL CA.'
+        ]);
         exit;
     } catch (Throwable $e) {
         error_log('Auth error: ' . $e->getMessage());
