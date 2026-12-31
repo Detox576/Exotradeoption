@@ -1,5 +1,5 @@
 <?php
-// register.php — Full single-file Exotradeoption Auth (DB + Register + Login + Forgot + HTML)
+// auth.php — Full single-file Exotradeoption Auth (DB + Register + Login + Forgot + HTML)
 
 session_start();
 
@@ -174,12 +174,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action'])) {
         echo json_encode(['ok' => false, 'message' => 'Unknown action.']);
         exit;
     } catch (PDOException $e) {
-        error_log('Register DB error: ' . $e->getMessage());
+        error_log('Auth DB error: ' . $e->getMessage());
         http_response_code(500);
         echo json_encode(['ok' => false, 'message' => 'Database connection failed. Check DB env vars and SSL CA.']);
         exit;
     } catch (Throwable $e) {
-        error_log('Register error: ' . $e->getMessage());
+        error_log('Auth error: ' . $e->getMessage());
         http_response_code(500);
         echo json_encode(['ok' => false, 'message' => 'Server error occurred.']);
         exit;
@@ -502,7 +502,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action'])) {
             setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.3s ease'; setTimeout(() => el.remove(), 300); }, 3200);
         }
         async function postAuth(action, payload) {
-            const endpoint = new URL('register.php', window.location.href);
+            const endpoint = new URL('auth.php', window.location.href);
             endpoint.searchParams.set('action', action);
             const res = await fetch(endpoint.toString(), {
                 method: 'POST',
