@@ -1,5 +1,5 @@
 <?php
-// auth.php — Full single-file Exotradeoption Auth (defaultdb + users table + Register + Login + Forgot + HTML)
+// register.php — Full single-file Exotradeoption Auth (DB + Register + Login + Forgot + HTML)
 
 session_start();
 
@@ -30,9 +30,9 @@ function getPdo(string $host, string $port, string $db, string $user, string $pa
 // 2. JSON API handler for ?action=register|login|forgot
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action'])) {
     header('Content-Type: application/json; charset=utf-8');
-    $action = $_GET['action'];
+    $action  = $_GET['action'];
     $rawBody = file_get_contents('php://input');
-    $data = json_decode($rawBody ?: '', true);
+    $data    = json_decode($rawBody ?: '', true);
 
     if (!is_array($data)) {
         http_response_code(400);
@@ -43,7 +43,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action'])) {
     try {
         $pdo = getPdo($dbHost, $dbPort, $dbName, $dbUser, $dbPass, $dbCa);
 
-        // Ensure users table exists in defaultdb with your exact schema
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS users (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -175,12 +174,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action'])) {
         echo json_encode(['ok' => false, 'message' => 'Unknown action.']);
         exit;
     } catch (PDOException $e) {
-        error_log('Auth DB error: ' . $e->getMessage());
+        error_log('Register DB error: ' . $e->getMessage());
         http_response_code(500);
         echo json_encode(['ok' => false, 'message' => 'Database connection failed. Check DB env vars and SSL CA.']);
         exit;
     } catch (Throwable $e) {
-        error_log('Auth error: ' . $e->getMessage());
+        error_log('Register error: ' . $e->getMessage());
         http_response_code(500);
         echo json_encode(['ok' => false, 'message' => 'Server error occurred.']);
         exit;
@@ -503,7 +502,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action'])) {
             setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.3s ease'; setTimeout(() => el.remove(), 300); }, 3200);
         }
         async function postAuth(action, payload) {
-            const res = await fetch(`auth.php?action=${encodeURIComponent(action)}`, {
+            const endpoint = new URL('register.php', window.location.href);
+            endpoint.searchParams.set('action', action);
+            const res = await fetch(endpoint.toString(), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'same-origin',
@@ -541,7 +542,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action'])) {
                 showToast(data.message, 'success');
                 btn.innerHTML = '<i class="fa-solid fa-check"></i><span>Account Created</span>';
                 btn.className = 'w-full bg-emerald-600 text-white font-bold py-3.5 rounded-2xl text-sm shadow-lg flex items-center justify-center gap-2';
-                setTimeout(() => { window.location.href = data.redirect || 'dashboard.php'; }, 900);
+                setTimeout(() => { window.location.href = new URL(data.redirect || 'dashboard.php', window.location.href).toString(); }, 900);
             } catch (err) {
                 showToast(err.message || 'Network error. Please try again.', 'error');
                 btn.disabled = false; btn.innerHTML = orig;
@@ -558,7 +559,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action'])) {
                 });
                 if (!ok) { showToast(data.message || 'Sign in failed', 'error'); btn.disabled = false; btn.textContent = orig; return; }
                 showToast(data.message, 'success');
-                setTimeout(() => { window.location.href = data.redirect || 'dashboard.php'; }, 800);
+                setTimeout(() => { window.location.href = new URL(data.redirect || 'dashboard.php', window.location.href).toString(); }, 800);
             } catch (err) {
                 showToast(err.message || 'Network error. Please try again.', 'error');
                 btn.disabled = false; btn.textContent = orig;
